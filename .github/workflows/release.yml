@@ -28,7 +28,7 @@ jobs:
             target: aarch64-apple-darwin
             bundles: app,dmg
           - name: macos-x64
-            os: macos-15            # cross-compiles x86_64 on Apple Silicon (Intel runners are being retired)
+            os: macos-15
             target: x86_64-apple-darwin
             bundles: app,dmg
     runs-on: ${{ matrix.os }}
@@ -48,7 +48,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          # No cache in a release build: a cache written by an earlier run would feed the signed bundles.
           package-manager-cache: false
       - name: Install dependencies
         run: |
@@ -61,26 +60,18 @@ jobs:
       - name: Build app
         working-directory: app
         env:
-          # macOS signing / notarization (optional; see docs/BUILD_MACOS.md)
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          # Signs the in-app update bundles (.sig files next to them).
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         shell: bash
         run: |
-          # Unset secrets that are not configured: an empty APPLE_CERTIFICATE would make the
-          # bundler try (and fail) to import a signing certificate. Without them the macOS app
-          # gets an ad-hoc signature (bundle.macOS.signingIdentity = "-").
           for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             [ -n "${!v}" ] || unset "$v"
           done
-          # Signed in-app update bundles only for official releases (needs the signing key).
-          npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
       - name: Name the macOS update bundle per architecture
         if: runner.os == 'macOS'
         run: |
@@ -112,7 +103,7 @@ jobs:
         run: ./scripts/make-portable.ps1 -Target ${{ matrix.target }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: prism-${{ matrix.name }}
+          name: bx-download-manager-${{ matrix.name }}
           path: |
             target/${{ matrix.target }}/release/bundle/**/*.exe
             target/${{ matrix.target }}/release/bundle/**/*.msi
@@ -121,14 +112,9 @@ jobs:
             target/${{ matrix.target }}/release/bundle/**/*.AppImage
             target/${{ matrix.target }}/release/bundle/**/*.dmg
             target/${{ matrix.target }}/release/bundle/**/*.app.tar.gz
-            target/${{ matrix.target }}/release/bundle/**/*.sig
             packaging/out/*.zip
+            extension/build/*.zip
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: runner.os == 'Linux'
-        with:
-          name: prism-extension
-          path: extension/build/*.zip
 
   publish:
     name: Publish GitHub release
@@ -136,13 +122,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     env:
-      # Where the in-app updater downloads its bundles from. Publishing there needs the
-      # UPDATES_TOKEN secret (a fine-grained token with Contents: read and write on that
-      # repository only); without it, latest.json points at this release's own files.
-      UPDATES_REPO: FortoGraphy/prism-updates
+      UPDATES_REPO: ahmedsafwatabdelstar00-oss/BX-Download-Manager
     permissions:
       contents: write
-      # Build provenance: a Sigstore certificate for the signature, then storing the attestation.
       id-token: write
       attestations: write
       artifact-metadata: write
@@ -160,25 +142,19 @@ jobs:
           mkdir -p out
           find artifacts -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.deb' \
             -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.zip' -o -name '*.app.tar.gz' \) -exec cp {} out/ \;
-          # Manifest for the in-app updater (signatures come from the .sig files).
           if [ -n "$UPDATES_TOKEN" ]; then
             export UPDATE_BASE_URL="https://github.com/${UPDATES_REPO}/releases/download/${GITHUB_REF_NAME}/"
           else
             echo "::warning::No UPDATES_TOKEN secret: latest.json points at this release's own files."
           fi
           python3 scripts/make-latest-json.py artifacts "${GITHUB_REF_NAME}" docs/RELEASE_NOTES.md > latest.json
-          # The release page: only this version's notes, not every earlier one above the files.
           python3 scripts/release-body.py docs/RELEASE_NOTES.md "${GITHUB_REF_NAME}" > release-body.md
           cat latest.json
           cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt && mv ../latest.json .
-      # Unsigned binaries can still be traced to this workflow and commit:
-      # gh attestation verify <file> -R FortoGraphy/prism-download-manager
-      # Done before the release exists, so no file is ever published without it.
       - name: Attest build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: out/*
-      # Before this release (and its latest.json) goes live, so the updater never meets a missing file.
       - name: Publish the update bundles
         env:
           GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
