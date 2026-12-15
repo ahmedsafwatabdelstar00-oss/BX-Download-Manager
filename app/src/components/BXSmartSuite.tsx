@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { patchSettings } from "../lib/actions";
-import { useApp } from "../lib/store";
 
 export function BXSmartSuite() {
   // 1. نافذة الالتقاط الفوري عند نسخ رابط فيديو (By Click Auto-Popup)
