@@ -2,7 +2,7 @@
 
 Fast multi-connection download manager for Windows 10/11, with a real torrent client, a video grabber and media conversion built in. Arabic and English UI.
 
-**Official website: [bx.bxdl.workers.dev](https://bx.bxdl.workers.dev/)** · [Download](https://github.com/ahmedsafwatabdelstar00-oss/BX-Download-Manager/releases) · [Firefox add-on](https://addons.mozilla.org/firefox/addon/bx-download-manager/)
+**Official website: [bxdownloadmanager.dpdns.org](https://bxdownloadmanager.dpdns.org/)** · [Download](https://github.com/ahmedsafwatabdelstar00-oss/BX-Download-Manager/releases) · [Firefox add-on](https://addons.mozilla.org/firefox/addon/bx-download-manager/)
 
 ## What it does
 
@@ -20,7 +20,7 @@ Fast multi-connection download manager for Windows 10/11, with a real torrent cl
 
 ## Links
 
-- Website: https://bx.bxdl.workers.dev/
+- Website: https://bxdownloadmanager.dpdns.org/
 - Releases: https://github.com/ahmedsafwatabdelstar00-oss/BX-Download-Manager/releases
 - Firefox add-on: https://addons.mozilla.org/firefox/addon/bx-download-manager/
 - Discord: https://discord.gg/HamjSg8B9T
